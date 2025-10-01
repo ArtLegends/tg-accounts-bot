@@ -1,0 +1,93 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  telegramId     BigInt         @id
+  username       String?        @db.VarChar(64)
+  confirmedTerms Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+  lastSeen       DateTime       @updatedAt
+  issues         HistoryIssue[]
+}
+
+model Service {
+  id           Int            @id @default(autoincrement())
+  slug         String         @unique
+  name         String
+  description  String?
+  plans        Json?
+  createdAt    DateTime       @default(now())
+  accounts     Account[]
+  HistoryIssue HistoryIssue[]
+}
+
+model Account {
+  id         String        @id @default(cuid())
+  serviceId  Int
+  plan       String?
+  duration   String?
+  username   String?
+  password   String?
+  token      String?
+  source     String?
+  status     AccountStatus @default(AVAILABLE)
+  reservedBy BigInt?
+  reservedAt DateTime?
+  issuedTo   BigInt?
+  issuedAt   DateTime?
+  expiresAt  DateTime?
+  notes      String?
+  createdAt  DateTime      @default(now())
+
+  service Service        @relation(fields: [serviceId], references: [id])
+  issues  HistoryIssue[]
+
+  @@index([serviceId, status])
+}
+
+enum AccountStatus {
+  AVAILABLE
+  RESERVED
+  ISSUED
+  EXPIRED
+}
+
+model PromocodeUsage {
+  id        String   @id @default(cuid())
+  code      String
+  telegramId BigInt
+  usedAt    DateTime @default(now())
+  payload   Json?
+
+  @@index([code, usedAt])
+}
+
+model HistoryIssue {
+  id             String   @id @default(cuid())
+  telegramId     BigInt
+  accountId      String
+  serviceId      Int
+  issuedAt       DateTime @default(now())
+  managerContact String
+  format         String
+
+  user    User    @relation(fields: [telegramId], references: [telegramId])
+  account Account @relation(fields: [accountId], references: [id])
+  service Service @relation(fields: [serviceId], references: [id])
+
+  @@index([telegramId, serviceId])
+}
+
+model Promocode {
+  code      String    @id
+  action    String
+  payload   Json?
+  usedBy    BigInt?
+  expiresAt DateTime?
+}

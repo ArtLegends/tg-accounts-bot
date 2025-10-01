@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Admin Panel</title>
+  <style>
+    body { background:#0a0f1c; color:#eee; font-family:Arial,sans-serif; margin:0; padding:20px; }
+    h1 { font-size:18px; }
+    .box { background:#12192c; padding:15px; border-radius:8px; margin-bottom:20px; }
+    input, select, button { margin:4px; padding:4px; }
+    table { border-collapse:collapse; width:100%; margin-top:10px; }
+    th,td { border:1px solid #333; padding:4px; font-size:13px; }
+    .ok { color:lime; }
+    .err { color:red; }
+  </style>
+</head>
+<body>
+  <h1>🔑 Admin</h1>
+  <div>
+    <input id="token" placeholder="ADMIN token" style="width:400px">
+    <button onclick="saveToken()">Save</button>
+    <button onclick="checkConn()">Проверить</button>
+    <span id="conn"></span>
+  </div>
+
+  <div class="box">
+    <h2>Аккаунты</h2>
+    <div>
+      serviceSlug: <input id="svcSlug">
+      plan: <input id="plan">
+      duration: <input id="duration">
+      username: <input id="username">
+      password: <input id="password">
+      token: <input id="tok">
+      expiresAt (ISO): <input id="expires">
+      <button onclick="createOne()">Создать 1 аккаунт</button>
+    </div>
+    <button onclick="loadAccounts()">Обновить список</button>
+    <table id="acctTbl"><thead><tr>
+      <th>ID</th><th>serviceId</th><th>plan</th><th>duration</th><th>username</th><th>status</th><th>expires</th><th>actions</th>
+    </tr></thead><tbody></tbody></table>
+  </div>
+
+  <div class="box">
+    <h2>Промокоды</h2>
+    <div>
+      code: <input id="promoCode">
+      action: <select id="promoAction">
+        <option value="once_issue">once_issue</option>
+        <option value="unlock_service">unlock_service</option>
+        <option value="remove_limit">remove_limit</option>
+      </select>
+      payload JSON: <input id="promoPayload" value='{"serviceSlug":"netflix"}'>
+      expiresAt: <input id="promoExpires" placeholder="2025-12-31T00:00:00Z">
+      <button onclick="createPromo()">Создать</button>
+    </div>
+    <button onclick="loadPromos()">Обновить список</button>
+    <table id="promoTbl"><thead><tr>
+      <th>code</th><th>action</th><th>payload</th><th>expiresAt</th><th>usedBy</th><th>actions</th>
+    </tr></thead><tbody></tbody></table>
+  </div>
+
+  <div class="box">
+    <h2>Метрики</h2>
+    <pre id="metrics"></pre>
+  </div>
+
+<script>
+const base = location.origin;
+function token() { return localStorage.getItem("admintoken") || ""; }
+function saveToken(){ localStorage.setItem("admintoken", document.getElementById("token").value); checkConn(); }
+async function api(path, opt={}){
+  opt.headers = opt.headers||{};
+  opt.headers["x-admin-token"]=token();
+  let r=await fetch(base+path,opt);
+  return r.json();
+}
+async function checkConn(){
+  document.getElementById("token").value = token();
+  let r = await api("/health");
+  document.getElementById("conn").textContent = r.ok?"Connected ✓":"Fail";
+  document.getElementById("conn").className = r.ok?"ok":"err";
+  loadAccounts(); loadPromos(); loadMetrics();
+}
+async function loadAccounts(){
+  let r=await api("/accounts");
+  let tb=document.querySelector("#acctTbl tbody");
+  tb.innerHTML="";
+  if(!r.ok) return;
+  r.items.forEach(a=>{
+    let tr=document.createElement("tr");
+    tr.innerHTML=`<td>${a.id}</td><td>${a.serviceId}</td><td>${a.plan||""}</td>
+      <td>${a.duration||""}</td><td>${a.username||""}</td>
+      <td>${a.status}</td><td>${a.expiresAt||""}</td>
+      <td><button onclick="delAcc('${a.id}')">DEL</button></td>`;
+    tb.appendChild(tr);
+  });
+}
+async function delAcc(id){
+  if(!confirm("Удалить аккаунт "+id+"?")) return;
+  let r=await api("/accounts/"+id,{method:"DELETE"});
+  alert(JSON.stringify(r));
+  loadAccounts();
+}
+async function createOne(){
+  let body={
+    serviceSlug:document.getElementById("svcSlug").value,
+    plan:document.getElementById("plan").value,
+    duration:document.getElementById("duration").value,
+    username:document.getElementById("username").value,
+    password:document.getElementById("password").value,
+    token:document.getElementById("tok").value,
+    expiresAt:document.getElementById("expires").value
+  };
+  let r=await api("/account",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  alert(JSON.stringify(r));
+  loadAccounts();
+}
+async function loadPromos(){
+  let r=await api("/promocodes");
+  let tb=document.querySelector("#promoTbl tbody"); tb.innerHTML="";
+  if(!r.ok) return;
+  r.items.forEach(p=>{
+    let tr=document.createElement("tr");
+    tr.innerHTML=`<td>${p.code}</td><td>${p.action}</td><td>${p.payload}</td><td>${p.expiresAt||""}</td>
+      <td>${p.usedBy||""}</td>
+      <td><button onclick="delPromo('${p.code}')">DEL</button></td>`;
+    tb.appendChild(tr);
+  });
+}
+async function createPromo(){
+  let body={ code:document.getElementById("promoCode").value,
+    action:document.getElementById("promoAction").value,
+    payload:document.getElementById("promoPayload").value,
+    expiresAt:document.getElementById("promoExpires").value };
+  let r=await api("/promocodes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  alert(JSON.stringify(r));
+  loadPromos();
+}
+async function delPromo(code){
+  if(!confirm("Удалить промо "+code+"?")) return;
+  let r=await api("/promocodes/"+code,{method:"DELETE"});
+  alert(JSON.stringify(r));
+  loadPromos();
+}
+async function loadMetrics(){
+  let r=await api("/metrics");
+  document.getElementById("metrics").textContent=JSON.stringify(r,null,2);
+}
+</script>
+</body>
+</html>
